@@ -4,12 +4,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Minimális CSV-kezelés
+ * Minimális CSV-kezelés az RFC 4180 szerint: vessző az elválasztó, a vesszőt, idézőjelet vagy
+ * sortörést tartalmazó mezők idézőjelek közé kerülnek, a mezőn belüli idézőjel megduplázódik.
+ *
+ * <p>Szándékosan nincs külső függőség, a formátum egyszerű. Korlát: a {@link #parse} egy sort
+ * dolgoz fel, így sortörést tartalmazó mezőket nem tud visszaolvasni (a mi adatainkban ilyen nincs).</p>
  */
 public final class Csv {
 
+    /** Nem példányosítható segédosztály. */
+    private Csv() {
+    }
+
     /**
      * Egy sor összeállítása.
+     *
+     * @param fields a mezők; a {@code null} üres mezőként, minden más a {@code toString()}-jével kerül ki
+     * @return a CSV-sor sortörés nélkül
      */
     public static String row(Object... fields) {
         StringBuilder sb = new StringBuilder();
@@ -24,6 +35,10 @@ public final class Csv {
 
     /**
      * Egy mező szükség szerinti idézése.
+     *
+     * @param s a mező szövege
+     * @return változatlanul, ha nincs benne különleges karakter; különben idézőjelek között,
+     *         a belső idézőjeleket megduplázva
      */
     static String escape(String s) {
         if (s.indexOf(',') < 0 && s.indexOf('"') < 0 && s.indexOf('\n') < 0 && s.indexOf('\r') < 0) {
@@ -33,8 +48,10 @@ public final class Csv {
     }
 
     /**
-     * Egy sor mezőkre bontása
-     * fordítottja.
+     * Egy sor mezőkre bontása (a {@link #row} fordítottja).
+     *
+     * @param line a CSV-sor sortörés nélkül
+     * @return a mezők idézőjelek nélkül; üres sor esetén egyetlen üres mező
      */
     public static List<String> parse(String line) {
         List<String> out = new ArrayList<>();
@@ -66,12 +83,3 @@ public final class Csv {
         return out;
     }
 }
-
-
-
-
-
-
-
-
-

@@ -19,6 +19,8 @@
         <module>cg-core</module>
         <module>cg-builder-soot</module>
         <module>cg-builder-osa</module>
+        <module>cg-graphlet</module>
+        <module>cg-cli</module>
         <module>test-programs</module>
     </modules>
 
@@ -55,6 +57,11 @@
             <dependency>
                 <groupId>hu.thesis</groupId>
                 <artifactId>cg-builder-osa</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.thesis</groupId>
+                <artifactId>cg-graphlet</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

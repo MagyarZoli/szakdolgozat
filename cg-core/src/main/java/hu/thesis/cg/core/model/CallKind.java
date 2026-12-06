@@ -2,17 +2,20 @@ package hu.thesis.cg.core.model;
 
 /**
  * A hívás fajtája, a bájtkód hívóutasításaihoz igazítva.
+ *
+ * <p>A K1 kutatási kérdésnél hasznos: a stratégiák közti különbség szinte teljesen a
+ * {@link #VIRTUAL} és {@link #INTERFACE} hívásokból ered, mert csak ezeknek lehet több célpontja.</p>
  */
 public enum CallKind {
-    /** statikus metódus, a cél egyértelmű. */
+    /** {@code invokestatic}: statikus metódus, a cél egyértelmű. */
     STATIC,
-    /** példánymetódus osztálytípuson, polimorf lehet. */
+    /** {@code invokevirtual}: példánymetódus osztálytípuson, polimorf lehet. */
     VIRTUAL,
-    /** példánymetódus interfésztípuson, polimorf lehet. */
+    /** {@code invokeinterface}: példánymetódus interfésztípuson, polimorf lehet. */
     INTERFACE,
-    /** konstruktor, privát metódus vagy super.m(); a cél egyértelmű. */
+    /** {@code invokespecial}: konstruktor, privát metódus vagy {@code super.m()}; a cél egyértelmű. */
     SPECIAL,
-    /** lambda, metódusreferencia, string-összefűzés (Java 9+). */
+    /** {@code invokedynamic}: lambda, metódusreferencia, string-összefűzés (Java 9+). */
     DYNAMIC,
     /** Implicit statikus inicializáló hívás (az osztály első használatakor). */
     STATIC_INIT,

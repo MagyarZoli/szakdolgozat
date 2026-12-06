@@ -23,15 +23,32 @@ import java.util.Set;
 import java.util.logging.Logger;
 
 /**
- * forráskódból, deklarált típus szerinti (névalapú) feloldással.
+ * OpenStaticAnalyzer alapú builder: forráskódból, deklarált típus szerinti (névalapú) feloldással.
+ *
+ * <p>CLI-azonosító: {@code osa}. Bemenet: {@link InputKind#SOURCE}.
+ * Stratégia: {@link Strategy#DECLARED_TYPE}.</p>
+ *
+ * <h2>Lépések</h2>
+ * <ol>
+ *   <li>Az OSA futtatása a munkakönyvtárba ({@link OsaRunner}), vagy egy korábbi futás
+ *       újrahasznosítása, ha {@code osa.reuseResults=true} és már van {@code -Method.csv}.
+ *       Az OSA nagy projekten órákig futhat, ezért fontos, hogy ne kelljen megismételni.</li>
+ *   <li>A metódusok beolvasása a {@code -Method.csv}-ből ({@link OsaMethodCsvReader}).
+ *       Az OSA {@code LongName} oszlopa pontosan a {@link SignatureStyle#JVM} alak, ezért abból
+ *       közvetlenül {@link MethodSignature} készül.</li>
+ *   <li>Az élek beolvasása a beállított {@link OsaCallSource}-ból.</li>
+ * </ol>
+ *
+ * <p>Az OSA nem adja meg a hívás fajtáját, ezért minden él {@link CallKind#UNKNOWN}.
+ * A metódusok módosítóit (statikus, absztrakt) sem olvassuk ki egyelőre, így ezek a jelzők
+ * hiányoznak; a névből eldönthető jelzőket a {@link NodeFactory} beállítja.</p>
  */
 public final class OsaCallGraphBuilder extends AbstractCallGraphBuilder {
 
-    /**
-     * Napló a figyelmeztetésekhez (újrahasznosított eredmény, értelmezhetetlen sorok, 0 él).
-     */
+    /** Napló a figyelmeztetésekhez (újrahasznosított eredmény, értelmezhetetlen sorok, 0 él). */
     private static final Logger LOG = Logger.getLogger(OsaCallGraphBuilder.class.getName());
 
+    /** Paraméter nélküli konstruktor a {@link java.util.ServiceLoader} számára. */
     public OsaCallGraphBuilder() {
     }
 
@@ -45,26 +62,49 @@ public final class OsaCallGraphBuilder extends AbstractCallGraphBuilder {
         return "OpenStaticAnalyzer, forráskód alapú elemzés (deklarált típus szerinti feloldás)";
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return mindig {@code external}: a verzió a külső programból nem olvasható ki megbízhatóan
+     */
     @Override
     public String toolVersion() {
         return "external";
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return csak {@link Strategy#DECLARED_TYPE}; az OSA-ban a stratégia nem választható
+     */
     @Override
     public Set<Strategy> supportedStrategies() {
         return EnumSet.of(Strategy.DECLARED_TYPE);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return csak {@link InputKind#SOURCE}
+     */
     @Override
     public Set<InputKind> supportedInputs() {
         return EnumSet.of(InputKind.SOURCE);
     }
 
     /**
-     * Az értelmezhetetlen LongName metódusokat kihagyja és megszámolja (az első ötöt
+     * Az OSA futtatása (vagy eredményének újrahasznosítása), a csúcsok és az élek beolvasása.
+     *
+     * <p>Az értelmezhetetlen {@code LongName}-ű metódusokat kihagyja és megszámolja (az első ötöt
      * a naplóba is kiírja), mert ezek a novemberi párosítási elemzésnél külön kategóriát jelentenek.
-     * A könyvtári hívottak esetén jelzős
-     * csúcsként kerülnek be, fájl- és sorinformáció nélkül.
+     * A könyvtári hívottak {@link Scope#WITH_LIBRARY} esetén {@link MethodFlag#LIBRARY} jelzős
+     * csúcsként kerülnek be, fájl- és sorinformáció nélkül.</p>
+     *
+     * @param request a futás paraméterei; a {@code workDir} az OSA kimeneti könyvtára
+     * @param graph   az üres gráf, ezt tölti fel
+     * @throws BuildException ha az OSA nem indítható, hibával áll le, túllépi az időkorlátot,
+     *                        vagy nem készít {@code -Method.csv}-t
+     * @throws Exception      a fájlok olvasásának hibái (a {@link #build} csomagolja)
      */
     @Override
     protected void populate(BuildRequest request, CallGraph graph) throws Exception {
@@ -81,7 +121,7 @@ public final class OsaCallGraphBuilder extends AbstractCallGraphBuilder {
         }
 
         NodeFactory factory = nodeFactory(request);
-        // LongName -> csúcs; az OSA LongName a JVM-stílusú azonosító
+        // LongName → csúcs; az OSA LongName a JVM-stílusú azonosító, ebből készül a kért stílus
         Map<String, MethodNode> byLongName = new HashMap<>();
         int unparsable = 0;
         for (OsaMethod m : new OsaMethodCsvReader().read(methodCsv)) {
@@ -89,7 +129,7 @@ public final class OsaCallGraphBuilder extends AbstractCallGraphBuilder {
             try {
                 sig = SignatureStyle.JVM.parse(m.longName());
             } catch (IllegalArgumentException e) {
-                // Nem várt LongName-alak: kihagyjuk, de számoljuk
+                // Nem várt LongName-alak: kihagyjuk, de számoljuk (a novemberi párosításnál kategorizálandó)
                 if (unparsable++ < 5) {
                     LOG.warning("Nem értelmezhető LongName: " + m.longName() + " (" + e.getMessage() + ")");
                 }
@@ -110,7 +150,7 @@ public final class OsaCallGraphBuilder extends AbstractCallGraphBuilder {
         for (OsaCallSource.RawCall c : raw) {
             MethodNode src = byLongName.get(c.callerLongName());
             if (src == null) {
-                continue;
+                continue; // a hívó nem az alkalmazás része
             }
             MethodNode tgt = byLongName.get(c.calleeLongName());
             if (tgt == null) {
@@ -125,6 +165,12 @@ public final class OsaCallGraphBuilder extends AbstractCallGraphBuilder {
         }
     }
 
+    /**
+     * A fájlnév kivágása egy (Windows- vagy Unix-) útvonalból.
+     *
+     * @param path a teljes útvonal, vagy {@code null}
+     * @return például {@code /x/p/App.java} → {@code App.java}; {@code null}, ha a bemenet {@code null}
+     */
     private static String fileName(String path) {
         if (path == null) {
             return null;

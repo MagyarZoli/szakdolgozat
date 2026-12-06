@@ -29,14 +29,55 @@ import java.util.stream.Collectors;
 
 /**
  * Az egységes kimeneti formátum: egy könyvtár három UTF-8 fájllal.
+ *
+ * <h2>{@code nodes.csv}</h2>
+ * <pre>
+ * id,class,method,params,return,file,line,flags
+ * hu.thesis.sample.Main.area(Lhu/thesis/sample/shapes/Shape;)D,hu.thesis.sample.Main,area,hu.thesis.sample.shapes.Shape,double,Main.java,40,STATIC
+ * </pre>
+ * <ul>
+ *   <li>{@code params}: a paramétertípusok {@code ;}-vel elválasztva (üres, ha nincs);</li>
+ *   <li>{@code file}: üres, ha nem ismert; {@code line}: {@code -1}, ha nem ismert;</li>
+ *   <li>{@code flags}: a {@link MethodFlag}-ek {@code |}-vel elválasztva.</li>
+ * </ul>
+ *
+ * <h2>{@code edges.csv}</h2>
+ * <pre>
+ * source,target,kind,line
+ * </pre>
+ * <p>A {@code source} és {@code target} a {@code nodes.csv} {@code id} oszlopára hivatkozik;
+ * a {@code kind} egy {@link CallKind}; a {@code line} {@code -1}, ha nem ismert.</p>
+ *
+ * <h2>{@code meta.json}</h2>
+ * <p>A {@link GraphMetadata} mezői, kiegészítve a {@code formatVersion}, {@code nodeCount} és
+ * {@code edgeCount} mezőkkel. A {@code formatVersion} a formátum változásakor nő, hogy a régi
+ * eredmények felismerhetők legyenek.</p>
+ *
+ * <p>Pythonból: {@code pandas.read_csv(dir / "nodes.csv")}.</p>
  */
 public final class CsvGraphFormat implements GraphWriter, GraphReader {
+
+    /** A csúcsfájl neve. */
     public static final String NODES_FILE = "nodes.csv";
+    /** Az élfájl neve. */
     public static final String EDGES_FILE = "edges.csv";
+    /** A metaadatfájl neve. */
     public static final String META_FILE = "meta.json";
+
+    /** A csúcsfájl kötelező fejléce; olvasáskor ellenőrizzük. */
     static final String NODES_HEADER = "id,class,method,params,return,file,line,flags";
+    /** Az élfájl kötelező fejléce; olvasáskor ellenőrizzük. */
     static final String EDGES_HEADER = "source,target,kind,line";
 
+    /** Állapot nélküli; egy példány tetszőleges számú olvasásra és írásra használható. */
+    public CsvGraphFormat() {
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A csúcsok és élek a gráf beszúrási sorrendjében kerülnek ki.</p>
+     */
     @Override
     public void write(CallGraph graph, Path outputDir) throws IOException {
         Files.createDirectories(outputDir);
@@ -66,7 +107,10 @@ public final class CsvGraphFormat implements GraphWriter, GraphReader {
     }
 
     /**
-     * A metaadatok összeállítása a meta.json -hoz.
+     * A metaadatok összeállítása a {@code meta.json}-hoz.
+     *
+     * @param graph a gráf
+     * @return a mezők a kiírás sorrendjében
      */
     private static Map<String, Object> metaToMap(CallGraph graph) {
         GraphMetadata m = graph.metadata();
@@ -88,6 +132,15 @@ public final class CsvGraphFormat implements GraphWriter, GraphReader {
         return map;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Az üres sorokat átugorja. A {@code nodeCount} és {@code edgeCount} mezőt nem használja,
+     * a méret a beolvasott sorokból adódik.</p>
+     *
+     * @throws IOException ha a fejléc nem a várt, vagy egy élnek nem létező csúcsra mutat
+     *                     ({@link IllegalStateException} formájában a gráftól)
+     */
     @Override
     public CallGraph read(Path graphDir) throws IOException {
         Map<String, String> meta = FlatJson.read(Files.readString(graphDir.resolve(META_FILE), StandardCharsets.UTF_8));
@@ -134,7 +187,11 @@ public final class CsvGraphFormat implements GraphWriter, GraphReader {
     }
 
     /**
-     * A flags oszlop feldolgozása.
+     * A {@code flags} oszlop feldolgozása.
+     *
+     * @param text {@code |}-vel elválasztott jelzőnevek, vagy üres szöveg
+     * @return a jelzők halmaza
+     * @throws IllegalArgumentException ismeretlen jelzőnév esetén
      */
     private static Set<MethodFlag> parseFlags(String text) {
         Set<MethodFlag> flags = EnumSet.noneOf(MethodFlag.class);
@@ -148,6 +205,11 @@ public final class CsvGraphFormat implements GraphWriter, GraphReader {
 
     /**
      * A fejléc ellenőrzése, hogy egy régi vagy idegen formátumú fájl ne olvasódjon be hibásan.
+     *
+     * @param actual   a fájl első sora (vagy {@code null}, ha üres a fájl)
+     * @param expected a várt fejléc
+     * @param file     a fájl neve az üzenethez
+     * @throws IOException ha a kettő eltér
      */
     private static void requireHeader(String actual, String expected, String file) throws IOException {
         if (!expected.equals(actual)) {

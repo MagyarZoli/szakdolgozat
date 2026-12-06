@@ -4,12 +4,25 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Egymásba nem ágyazott JSON-objektum írása és olvasása.
+ * Lapos (egymásba nem ágyazott) JSON-objektum írása és olvasása a {@code meta.json} számára.
+ *
+ * <p>Csak szöveg, szám, logikai és {@code null} értéket kezel, tömböt és beágyazott objektumot
+ * nem; ennél többre itt nincs szükség, és így nem kell külső JSON-könyvtár. Ha a metaadatok
+ * később bonyolultabbak lesznek, érdemes Jacksonra cserélni.</p>
  */
 public final class FlatJson {
 
+    /** Nem példányosítható segédosztály. */
+    private FlatJson() {
+    }
+
     /**
      * Objektum kiírása, kulcsonként külön sorba, kétszóközös behúzással.
+     *
+     * @param values a kulcs–érték párok a kiírás sorrendjében; az érték {@link Number} vagy
+     *               {@link Boolean} esetén idézőjel nélkül, {@code null} esetén {@code null}-ként,
+     *               minden más esetben {@code toString()} után szövegként kerül ki
+     * @return a JSON-szöveg záró sortöréssel
      */
     public static String write(Map<String, Object> values) {
         StringBuilder sb = new StringBuilder("{\n");
@@ -31,6 +44,11 @@ public final class FlatJson {
 
     /**
      * Lapos objektum beolvasása.
+     *
+     * @param json a JSON-szöveg
+     * @return a kulcs–érték párok a fájlbeli sorrendben; minden érték szövegként
+     *         (számok is), a {@code null} érték Java {@code null}-ként
+     * @throws IllegalArgumentException ha a szöveg nem lapos JSON-objektum
      */
     public static Map<String, String> read(String json) {
         Map<String, String> out = new LinkedHashMap<>();
@@ -69,6 +87,10 @@ public final class FlatJson {
 
     /**
      * Szóközök átugrása.
+     *
+     * @param s a szöveg
+     * @param i a kezdőpozíció
+     * @return az első nem szóköz karakter pozíciója (vagy a szöveg hossza)
      */
     private static int skipWs(String s, int i) {
         while (i < s.length() && Character.isWhitespace(s.charAt(i))) {
@@ -78,8 +100,14 @@ public final class FlatJson {
     }
 
     /**
-     * Idézőjeles JSON-szöveg beolvasása a feloldójelek (\n, \", Unicode-escape stb.)
+     * Idézőjeles JSON-szöveg beolvasása a feloldójelek ({@code \n}, {@code \"}, Unicode-escape stb.)
      * kezelésével.
+     *
+     * @param s   a teljes JSON-szöveg
+     * @param i   a nyitó idézőjel pozíciója
+     * @param out ide kerül a beolvasott szöveg
+     * @return a záró idézőjel utáni pozíció
+     * @throws IllegalArgumentException ha a pozíción nem idézőjel áll
      */
     private static int readString(String s, int i, StringBuilder out) {
         if (s.charAt(i) != '"') {
@@ -110,6 +138,9 @@ public final class FlatJson {
 
     /**
      * Szöveg JSON-szövegliterállá alakítása.
+     *
+     * @param s a szöveg
+     * @return idézőjelek között, a különleges karakterek feloldójellel
      */
     private static String quote(String s) {
         StringBuilder sb = new StringBuilder("\"");

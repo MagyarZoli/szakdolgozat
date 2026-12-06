@@ -31,6 +31,9 @@ class CsvGraphFormatTest {
     /**
      * Mintagráf: 2 alkalmazáscsúcs (egy statikus és egy anonim osztálybeli) és 1 könyvtári
      * konstruktor; élek: kölcsönös hívás A ↔ A$1, hurokél A → A, és A$1 → Object.&lt;init&gt;.
+     *
+     * @param style az azonosítók stílusa
+     * @return a mintagráf
      */
     static CallGraph sampleGraph(SignatureStyle style) {
         CallGraph g = new CallGraph(new GraphMetadata("test", "1", Strategy.CHA, InputKind.BYTECODE, "/x.jar",
@@ -50,7 +53,14 @@ class CsvGraphFormatTest {
     }
 
     /**
-     * Segéd egy csúcs létrehozásához void visszatérési típussal.
+     * Segéd egy csúcs létrehozásához {@code void} visszatérési típussal.
+     *
+     * @param style  az azonosító stílusa
+     * @param cls    az osztály neve
+     * @param name   a metódus neve
+     * @param params a paramétertípusok
+     * @param flags  a jelzők (nem lehet üres)
+     * @return az új csúcs
      */
     private static MethodNode node(SignatureStyle style, String cls, String name, List<String> params,
                                    Set<MethodFlag> flags) {
@@ -61,6 +71,9 @@ class CsvGraphFormatTest {
     /**
      * Kiírás, majd visszaolvasás után a gráf (csúcsok sorrenddel, élek, metaadatok) változatlan.
      * A JAVA stílus azonosítója vesszőt tartalmaz, így ez a CSV-idézést is teszteli.
+     *
+     * @param dir ideiglenes könyvtár (JUnit adja)
+     * @throws Exception írási/olvasási hiba
      */
     @Test
     void writeThenReadGivesSameGraph(@TempDir Path dir) throws Exception {

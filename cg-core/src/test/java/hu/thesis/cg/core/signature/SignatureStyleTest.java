@@ -18,26 +18,20 @@ class SignatureStyleTest {
     private final MethodSignature sig = new MethodSignature(
             "pkg.Outer$Inner", "run", List.of("int", "java.lang.String[]", "long[][]"), "java.util.List");
 
-    /**
-     * A JVM-stílus pontosan az OSA LongName alakját adja.
-     */
+    /** A JVM-stílus pontosan az OSA LongName alakját adja. */
     @Test
     void jvmFormat() {
         assertEquals("pkg.Outer$Inner.run(I[Ljava/lang/String;[[J)Ljava/util/List;", SignatureStyle.JVM.format(sig));
     }
 
-    /**
-     * A Java-stílus olvasható alakja.
-     */
+    /** A Java-stílus olvasható alakja. */
     @Test
     void javaFormat() {
         assertEquals("pkg.Outer$Inner.run(int,java.lang.String[],long[][]):java.util.List",
                 SignatureStyle.JAVA.format(sig));
     }
 
-    /**
-     * Minden stílusra: parse(format(s)) == s (visszaalakíthatóság).
-     */
+    /** Minden stílusra: {@code parse(format(s)) == s} (visszaalakíthatóság). */
     @Test
     void roundTripBothStyles() {
         for (SignatureStyle style : SignatureStyle.values()) {
@@ -45,7 +39,7 @@ class SignatureStyleTest {
         }
     }
 
-    /** Konstruktor paraméter nélkül, mindkét irányban. */
+    /** Konstruktor ({@code <init>}) paraméter nélkül, mindkét irányban. */
     @Test
     void constructorAndNoParams() {
         MethodSignature ctor = new MethodSignature("a.B", "<init>", List.of(), "void");
@@ -55,7 +49,7 @@ class SignatureStyleTest {
 
     /**
      * Alapértelmezett csomag: az osztálynévben nincs pont, a csomagnév üres. Ha az azonosítóban
-     * egyáltalán nincs osztály.metódus pont, az hiba.
+     * egyáltalán nincs {@code osztály.metódus} pont, az hiba.
      */
     @Test
     void defaultPackage() {

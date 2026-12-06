@@ -18,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Az OSA kimenetének feldolgozása egy kézzel írt mintán
- * A minta oszlopai az OSA Method.csv-jét követik; ha a valódi
+ * Az OSA kimenetének feldolgozása egy kézzel írt mintán (az OSA futtatása nélkül,
+ * {@code osa.reuseResults=true}). A minta oszlopai az OSA Method.csv-jét követik; ha a valódi
  * kimenet eltér, ezt a tesztet kell először hozzáigazítani.
  */
 class OsaCallGraphBuilderTest {
@@ -28,6 +28,9 @@ class OsaCallGraphBuilderTest {
      * Ellenőrzi: a hibás LongName-ű sor kimarad; a könyvtári hívott (println) LIBRARY jelzős
      * csúcs lesz; a belső osztály INNER_CLASS jelzőt kap; a fájlnév az útvonalból kerül ki;
      * a hurokél (Worker.run → önmaga) is bekerül.
+     *
+     * @param tmp ideiglenes könyvtár (JUnit adja)
+     * @throws Exception fájlkezelési vagy gráfépítési hiba
      */
     @Test
     void readsMethodsAndCalls(@TempDir Path tmp) throws Exception {

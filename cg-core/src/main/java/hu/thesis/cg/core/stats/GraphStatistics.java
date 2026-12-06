@@ -14,6 +14,26 @@ import java.util.Set;
 
 /**
  * Egy gráf leíró statisztikái.
+ *
+ * <p><b>Élek vs. párok:</b> az {@code edges} a hívási helyeket számolja (ugyanaz a hívás két
+ * sorban két él), a fokszámok, a hurokélek és a kölcsönös hívások viszont <i>csúcspárokra</i>
+ * vonatkoznak, mert a graflet-elemzés is egyszerű gráffal dolgozik.</p>
+ *
+ * @param nodes                   az összes csúcs száma
+ * @param edges                   az összes él (hívási hely) száma
+ * @param applicationNodes        az alkalmazás csúcsai (nincs {@link MethodFlag#LIBRARY} jelzőjük)
+ * @param libraryNodes            a könyvtári csúcsok száma
+ * @param isolatedNodes           a se be-, se kiélt nem tartalmazó csúcsok (például soha nem hívott,
+ *                                semmit nem hívó metódus)
+ * @param distinctCallPairs       a különböző (hívó, hívott) párok száma
+ * @param selfLoops               a hurokélek (közvetlen rekurzió) száma, páronként
+ * @param mutualCallPairs         a kölcsönösen egymást hívó, különböző csúcsból álló párok száma (2 hosszú körök)
+ * @param maxOutDegree            a legnagyobb kifok (hány különböző metódust hív)
+ * @param maxInDegree             a legnagyobb befok (hány különböző metódus hívja)
+ * @param avgOutDegreeApplication az alkalmazás csúcsainak átlagos kifoka (könyvtári csúcsoknak
+ *                                nincs kiéle, ezért őket kihagyjuk az átlagból)
+ * @param flagCounts              jelzőnként a csúcsok száma (csak az előforduló jelzők)
+ * @param edgeKindCounts          hívásfajtánként az élek száma (csak az előforduló fajták)
  */
 public record GraphStatistics(
         int nodes,
@@ -32,6 +52,9 @@ public record GraphStatistics(
 
     /**
      * A statisztikák kiszámítása. Futásideje lineáris az élek és csúcsok számában.
+     *
+     * @param g a vizsgált gráf
+     * @return a statisztikák
      */
     public static GraphStatistics of(CallGraph g) {
         Map<String, Integer> out = new HashMap<>();
@@ -40,7 +63,8 @@ public record GraphStatistics(
         Map<CallKind, Integer> kinds = new EnumMap<>(CallKind.class);
         int selfLoops = 0;
 
-        // FIXME:
+        // A párok és fokszámok csúcspárokra vonatkoznak (a több hívási hely egy kapcsolatnak számít).
+        // A pár kulcsa "hívó\0hívott": a \0 nem fordulhat elő azonosítóban, így egyértelmű.
         for (CallEdge e : g.edges()) {
             kinds.merge(e.kind(), 1, Integer::sum);
             if (pairKeys.add(e.sourceId() + "\u0000" + e.targetId())) {
@@ -51,6 +75,7 @@ public record GraphStatistics(
                 }
             }
         }
+        // Kölcsönös hívás: (a,b) és (b,a) is él; a < b feltétellel minden párt egyszer számolunk
         int mutual = 0;
         for (String key : pairKeys) {
             int sep = key.indexOf('\u0000');

@@ -8,11 +8,48 @@ import java.nio.file.Files;
 import java.time.Instant;
 
 /**
- * Közös alaposztály a builderekhez, hogy az azonosítók és a jelzők minden eszköznél egységesek legyenek.</p>
+ * Közös alaposztály a builderekhez (sablonmetódus minta).
+ *
+ * <p>A {@link #build(BuildRequest)} {@code final}, és minden eszköznél ugyanígy fut:</p>
+ * <ol>
+ *   <li>{@link #validate}: a kérés ellenőrzése (stratégia, bemenetfajta, létezik-e a bemenet);</li>
+ *   <li>üres {@link CallGraph} létrehozása a metaadatokkal, a munkakönyvtár létrehozása;</li>
+ *   <li>{@link #populate}: az eszközspecifikus rész, ezt kell az alosztálynak megírnia;</li>
+ *   <li>a mért futásidő beírása a metaadatokba.</li>
+ * </ol>
+ *
+ * <p>Az alosztályban a csúcsokat a {@link #nodeFactory(BuildRequest)} gyárával kell létrehozni,
+ * hogy az azonosítók és a jelzők minden eszköznél egységesek legyenek.</p>
+ *
+ * <p>Példa egy minimális alosztályra:</p>
+ * <pre>{@code
+ * public final class MyBuilder extends AbstractCallGraphBuilder {
+ *     public String id() { return "my"; }
+ *     ...
+ *     protected void populate(BuildRequest req, CallGraph graph) {
+ *         NodeFactory f = nodeFactory(req);
+ *         MethodNode a = graph.addNode(f.create(sigA, "A.java", 3, Set.of()));
+ *         MethodNode b = graph.addNode(f.create(sigB, "B.java", 7, Set.of()));
+ *         graph.addEdge(new CallEdge(a.id(), b.id(), CallKind.STATIC, 5));
+ *     }
+ * }
+ * }</pre>
  */
 public abstract class AbstractCallGraphBuilder implements CallGraphBuilder {
-    protected AbstractCallGraphBuilder() {}
 
+    /**
+     * Csak az alosztályok hívhatják. Az alosztálynak paraméter nélküli publikus konstruktor kell
+     * (a {@link java.util.ServiceLoader} miatt).
+     */
+    protected AbstractCallGraphBuilder() {
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A {@link BuildException}-ön kívüli kivételeket (például az eszköz futásidejű hibáit)
+     * {@link BuildException}-be csomagolja, így a hívónak csak egyféle kivételt kell kezelnie.</p>
+     */
     @Override
     public final CallGraph build(BuildRequest request) throws BuildException {
         validate(request);
@@ -36,11 +73,25 @@ public abstract class AbstractCallGraphBuilder implements CallGraphBuilder {
 
     /**
      * Az eszközspecifikus rész: a kérés alapján feltölti a gráfot csúcsokkal és élekkel.
+     *
+     * <p>Hívásakor a kérés már ellenőrzött, és a munkakönyvtár létezik.</p>
+     *
+     * @param request a futás paraméterei
+     * @param graph   az üres gráf, ezt kell feltölteni
+     * @throws Exception bármilyen hiba; a {@link #build} {@link BuildException}-be csomagolja.
+     *                   Felhasználónak szóló üzenethez közvetlenül {@link BuildException}-t érdemes dobni
      */
     protected abstract void populate(BuildRequest request, CallGraph graph) throws Exception;
 
     /**
      * A kérés általános ellenőrzése a gráfépítés előtt.
+     *
+     * <p>Az alosztály felüldefiniálhatja további ellenőrzésekhez; ilyenkor a {@code super.validate}
+     * hívása kötelező.</p>
+     *
+     * @param request a futás paraméterei
+     * @throws BuildException ha a stratégia vagy a bemenetfajta nem támogatott, vagy a bemenet nem
+     *                        létezik; az üzenet megmondja a helyes használatot
      */
     protected void validate(BuildRequest request) throws BuildException {
         if (!supportedStrategies().contains(request.strategy())) {
@@ -59,63 +110,11 @@ public abstract class AbstractCallGraphBuilder implements CallGraphBuilder {
 
     /**
      * A kérés azonosítóstílusához tartozó csúcsgyár.
+     *
+     * @param request a futás paraméterei
+     * @return új {@link NodeFactory} a kérés {@code signatureStyle}-jával
      */
     protected static NodeFactory nodeFactory(BuildRequest request) {
         return new NodeFactory(request.signatureStyle());
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

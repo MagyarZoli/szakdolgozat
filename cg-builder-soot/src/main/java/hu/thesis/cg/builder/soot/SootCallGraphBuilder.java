@@ -22,6 +22,29 @@ import java.util.stream.Collectors;
 
 /**
  * Soot alapú builder: bájtkódból (jar vagy class-könyvtár) épít CHA szerinti hívási gráfot.
+ *
+ * <p>CLI-azonosító: {@code soot}. Bemenet: {@link InputKind#BYTECODE}.
+ * Stratégia: {@link Strategy#CHA}.</p>
+ *
+ * <h2>Fontosabb Soot-beállítások és okuk</h2>
+ * <table>
+ *   <caption>Soot-beállítások</caption>
+ *   <tr><th>Beállítás</th><th>Miért</th></tr>
+ *   <tr><td>{@code whole_program}</td><td>a hívásigráf-építés csak teljes program módban fut</td></tr>
+ *   <tr><td>{@code allow_phantom_refs}</td><td>hiányzó függőségnél ne álljon le; a hiányzó
+ *       osztályok „phantom” jelzőt kapnak</td></tr>
+ *   <tr><td>{@code keep_line_number}</td><td>sorinformáció a csúcsokhoz és a hívási helyekhez</td></tr>
+ *   <tr><td>{@code prepend_classpath}</td><td>a futtató JDK osztályai is feloldhatók</td></tr>
+ *   <tr><td>{@code no_bodies_for_excluded}</td><td>a JDK metódustörzseit nem tölti be (gyorsabb,
+ *       kevesebb memória); a JDK-n belüli hívásokat úgysem követjük</td></tr>
+ *   <tr><td>{@code cg: all-reachable:true}</td><td>minden alkalmazásmetódus belépési pont; könyvtár
+ *       jellegű kódnál nincs egyetlen {@code main}, és a hibaadathalmaz minden metódusa kell</td></tr>
+ *   <tr><td>{@code cg.cha: enabled}, {@code cg.spark: disabled}</td><td>CHA algoritmus a pointer-analízis
+ *       (Spark) helyett</td></tr>
+ * </table>
+ *
+ * <p><b>Szálbiztonság:</b> a Soot globális állapota miatt a {@link #populate} {@code synchronized};
+ * egy JVM-ben egyszerre egy Soot-elemzés futhat. Párhuzamos futtatáshoz külön JVM-folyamatok kellenek.</p>
  */
 public final class SootCallGraphBuilder extends AbstractCallGraphBuilder {
 
@@ -39,6 +62,14 @@ public final class SootCallGraphBuilder extends AbstractCallGraphBuilder {
         return "Soot, bájtkód alapú elemzés (Class Hierarchy Analysis)";
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A Soot jarjában a Maven által elhelyezett {@code pom.properties}-ből olvassa ki.</p>
+     *
+     * @return például {@code 4.7.1}, vagy {@code unknown}, ha a fájl nem található (például IDE-ből,
+     *         nem jarból futtatva)
+     */
     @Override
     public String toolVersion() {
         try (InputStream in = G.class.getResourceAsStream("/META-INF/maven/org.soot-oss/soot/pom.properties")) {
@@ -53,11 +84,22 @@ public final class SootCallGraphBuilder extends AbstractCallGraphBuilder {
         return "unknown";
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return csak {@link Strategy#CHA}. A Soot tud RTA-t és pointer-analízist (Spark) is,
+     *         ezek később itt vehetők fel a {@code configureSoot} bővítésével
+     */
     @Override
     public Set<Strategy> supportedStrategies() {
         return EnumSet.of(Strategy.CHA);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return csak {@link InputKind#BYTECODE}
+     */
     @Override
     public Set<InputKind> supportedInputs() {
         return EnumSet.of(InputKind.BYTECODE);
@@ -65,6 +107,12 @@ public final class SootCallGraphBuilder extends AbstractCallGraphBuilder {
 
     /**
      * A Soot beállítása, az osztályok betöltése, a hívási gráf felépítése és átalakítása.
+     *
+     * <p>A végén {@code G.reset()} szabadítja fel a Soot memóriáját, hogy egymás után több
+     * projekt is elemezhető legyen ugyanabban a JVM-ben.</p>
+     *
+     * @param request a futás paraméterei (bemenet, classpath, hatókör, azonosítóstílus)
+     * @param graph   az üres gráf, ezt tölti fel
      */
     @Override
     protected synchronized void populate(BuildRequest request, CallGraph graph) {
@@ -77,16 +125,19 @@ public final class SootCallGraphBuilder extends AbstractCallGraphBuilder {
     }
 
     /**
-     * A Soot globális beállításainak elvégzése a kérés alapján.
+     * A Soot globális beállításainak elvégzése a kérés alapján (lásd az osztály leírásának táblázatát).
+     *
+     * @param request a futás paraméterei; a {@code input} lesz a {@code process_dir}, a
+     *                {@code classpath} a {@code soot_classpath}
      */
     private static void configureSoot(BuildRequest request) {
         G.reset();
         Options o = Options.v();
         o.set_whole_program(true);
-        o.set_allow_phantom_refs(true);
-        o.set_keep_line_number(true);
-        o.set_prepend_classpath(true);
-        o.set_no_bodies_for_excluded(true);
+        o.set_allow_phantom_refs(true);      // hiányzó függőség esetén ne álljon le
+        o.set_keep_line_number(true);        // sorinformáció a csúcsokhoz és a hívási helyekhez
+        o.set_prepend_classpath(true);       // a futtató JDK osztályai is elérhetők
+        o.set_no_bodies_for_excluded(true);  // a JDK metódustörzseit nem tölti be (gyorsabb)
         o.set_src_prec(Options.src_prec_only_class);
         o.set_output_format(Options.output_format_none);
         o.set_process_dir(List.of(request.input().toAbsolutePath().toString()));
