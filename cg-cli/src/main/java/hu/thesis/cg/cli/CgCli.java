@@ -36,7 +36,7 @@ import java.nio.file.Path;
                 "",
                 "Részletek egy parancshoz: cg <parancs> --help"},
         subcommands = {ToolsCommand.class, BuildCommand.class, StatsCommand.class, MatchCommand.class,
-                CompareCommand.class, CommandLine.HelpCommand.class})
+                CompareCommand.class, CatalogCommand.class, CommandLine.HelpCommand.class})
 public final class CgCli implements Runnable {
 
     /**
